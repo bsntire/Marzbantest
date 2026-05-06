@@ -95,7 +95,7 @@
   "verify": "Verify",
   "back": "Back",
   "invalidCode": "Invalid 2FA code. Please try again.",
-  "loginFailed": "Login failed. Please check your credentials."ы
+  "loginFailed": "Login failed. Please check your credentials."
   "memoryUsage": "memory usage",
   "next": "Next",
   "nodes.addHostForEveryInbound": "Add this node as a new host for every inbound",
