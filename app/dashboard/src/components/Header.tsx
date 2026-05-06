@@ -21,6 +21,7 @@ import {
   MoonIcon,
   SquaresPlusIcon,
   SunIcon,
+  ShieldCheckIcon, // Добавляем иконку для 2FA
 } from "@heroicons/react/24/outline";
 import { DONATION_URL, REPO_URL } from "constants/Project";
 import { useDashboard } from "contexts/DashboardContext";
@@ -33,6 +34,7 @@ import { Link } from "react-router-dom";
 import { updateThemeColor } from "utils/themeColor";
 import { Language } from "./Language";
 import useGetUser from "hooks/useGetUser";
+import { TwoFASettings } from "./TwoFASettings"; // Импортируем компонент 2FA
 
 type HeaderProps = {
   actions?: ReactNode;
@@ -54,6 +56,8 @@ const HostsIcon = chakra(LinkIcon, iconProps);
 const NodesIcon = chakra(SquaresPlusIcon, iconProps);
 const NodesUsageIcon = chakra(ChartPieIcon, iconProps);
 const ResetUsageIcon = chakra(DocumentMinusIcon, iconProps);
+const TwoFactorIcon = chakra(ShieldCheckIcon, iconProps); // Иконка для 2FA
+
 const NotificationCircle = chakra(Box, {
   baseStyle: {
     bg: "yellow.500",
@@ -141,6 +145,15 @@ export const Header: FC<HeaderProps> = ({ actions }) => {
               position="relative"
             ></MenuButton>
             <MenuList minW="170px" zIndex={99999} className="menuList">
+              {/* Добавляем пункт меню для 2FA */}
+              <MenuItem
+                maxW="170px"
+                fontSize="sm"
+                icon={<TwoFactorIcon />}
+              >
+                <TwoFASettings />
+              </MenuItem>
+              
               {isSudo() && (
                 <>
                   <MenuItem

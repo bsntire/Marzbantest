@@ -12,6 +12,11 @@ from app.utils import report, responses
 from app.utils.jwt import create_admin_token
 from config import LOGIN_NOTIFY_WHITE_LIST
 
+from fastapi import Body
+from app.utils.auth_2fa import verify_2fa_code
+from app.utils.auth_2fa import generate_2fa_secret, get_totp_uri
+from fastapi.responses import JSONResponse
+
 router = APIRouter(tags=["Admin"], prefix="/api", responses={401: responses._401})
 
 
@@ -46,7 +51,39 @@ def admin_token(
     if client_ip not in LOGIN_NOTIFY_WHITE_LIST:
         report.login(form_data.username, "🔒", client_ip, True)
 
-    return Token(access_token=create_admin_token(form_data.username, dbadmin.is_sudo))
+    # Check if 2FA is enabled
+    if dbadmin.twofa_enabled:
+        return JSONResponse(
+            status_code=200,
+            content={
+                "status": "need_2fa",
+                "username": dbadmin.username,
+                "message": "2FA verification required"
+            }
+        )
+
+    return {"access_token": create_admin_token(form_data.username, dbadmin.is_sudo), "token_type": "bearer"}
+
+
+@router.post("/admin/2fa/verify", response_model=Token)
+def verify_2fa(
+    username: str = Body(...),
+    code: str = Body(...),
+    db: Session = Depends(get_db)
+):
+    """Verify 2FA code and issue token"""
+    dbadmin = crud.get_admin(db, username)
+    
+    if not dbadmin:
+        raise HTTPException(status_code=404, detail="Admin not found")
+    
+    if not dbadmin.twofa_enabled:
+        raise HTTPException(status_code=400, detail="2FA not enabled for this admin")
+    
+    if not verify_2fa_code(dbadmin.twofa_secret, code):
+        raise HTTPException(status_code=400, detail="Invalid 2FA code")
+    
+    return {"access_token": create_admin_token(username, dbadmin.is_sudo), "token_type": "bearer"}
 
 
 @router.post(
@@ -189,3 +226,67 @@ def get_admin_usage(
 ):
     """Retrieve the usage of given admin."""
     return dbadmin.users_usage
+
+
+@router.post("/admin/2fa/setup")
+def setup_2fa(
+    admin: Admin = Depends(Admin.get_current), 
+    db: Session = Depends(get_db)
+):
+    """Setup 2FA for current admin"""
+    secret = generate_2fa_secret()
+    
+    # Save secret to database
+    dbadmin = crud.get_admin(db, admin.username)
+    dbadmin.twofa_secret = secret
+    dbadmin.twofa_enabled = False  # Not enabled yet
+    db.commit()
+    
+    uri = get_totp_uri(secret, admin.username)
+    
+    return {
+        "secret": secret,
+        "uri": uri,
+        "message": "Scan QR code with Google Authenticator or similar app"
+    }
+
+
+@router.post("/admin/2fa/enable")
+def enable_2fa(
+    code: str = Body(...),
+    admin: Admin = Depends(Admin.get_current),
+    db: Session = Depends(get_db)
+):
+    """Enable 2FA for current admin after verification"""
+    dbadmin = crud.get_admin(db, admin.username)
+    
+    if not dbadmin.twofa_secret:
+        raise HTTPException(status_code=400, detail="2FA not setup yet")
+    
+    if verify_2fa_code(dbadmin.twofa_secret, code):
+        dbadmin.twofa_enabled = True
+        db.commit()
+        return {"status": "enabled", "message": "2FA successfully enabled"}
+    
+    raise HTTPException(status_code=400, detail="Invalid code")
+
+
+@router.post("/admin/2fa/disable")
+def disable_2fa(
+    code: str = Body(...),
+    admin: Admin = Depends(Admin.get_current),
+    db: Session = Depends(get_db)
+):
+    """Disable 2FA for current admin"""
+    dbadmin = crud.get_admin(db, admin.username)
+    
+    if not dbadmin.twofa_enabled:
+        raise HTTPException(status_code=400, detail="2FA not enabled")
+    
+    if verify_2fa_code(dbadmin.twofa_secret, code):
+        dbadmin.twofa_enabled = False
+        dbadmin.twofa_secret = None
+        db.commit()
+        return {"status": "disabled", "message": "2FA successfully disabled"}
+    
+    raise HTTPException(status_code=400, detail="Invalid code")

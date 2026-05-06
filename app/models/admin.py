@@ -9,6 +9,8 @@ from app.db import Session, crud, get_db
 from app.utils.jwt import get_admin_payload
 from config import SUDOERS
 
+from sqlalchemy import Boolean, String, Column
+
 pwd_context = CryptContext(schemes=["bcrypt"], deprecated="auto")
 oauth2_scheme = OAuth2PasswordBearer(tokenUrl="/api/admin/token")  # Admin view url
 
@@ -25,7 +27,9 @@ class Admin(BaseModel):
     discord_webhook: Optional[str] = None
     users_usage: Optional[int] = None
     model_config = ConfigDict(from_attributes=True)
-
+    twofa_enabled = Column(Boolean, default=False)
+    twofa_secret = Column(String, nullable=True)
+    
     @field_validator("users_usage",  mode='before')
     def cast_to_int(cls, v):
         if v is None:  # Allow None values
